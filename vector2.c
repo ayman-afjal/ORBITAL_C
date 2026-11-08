@@ -47,6 +47,10 @@ double dot(Vector2 a, Vector2 b) {
     return (a.x * b.x) + (a.y * b.y); 
 }
 
+double cross(Vector2 a, Vector2 b) {
+	return (a.x * b.y) - (a.y * b.x);
+}
+
 double magnitude(Vector2 a) {
     return sqrt((a.x * a.x) + (a.y * a.y));
 }

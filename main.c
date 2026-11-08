@@ -19,7 +19,7 @@ int main() {
         return 1;
     }
 
-    fprintf(csv_file, "Step,X_Position,Y_Position\n");
+    fprintf(csv_file, "Step,X_Position,Y_Position,X_Velocity,Y_Velocity\n");
     
     Vector2 spacecraft_position = {
         EARTH_RADIUS + 700000.0,
@@ -66,12 +66,12 @@ int main() {
 
 		//usleep(50000);
 
-		fprintf(csv_file, "%d,%.2f,%.2f\n",  
+		fprintf(csv_file, "%d,%.2f,%.2f,%.2f,%.2f\n",  
 		    i,  
 		    ship.position.x,  
-		    ship.position.y  
-		    //ship.velocity.x,  
-		    //ship.velocity.y
+		    ship.position.y,  
+		    ship.velocity.x,  
+		    ship.velocity.y
 		);
 	}
 
