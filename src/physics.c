@@ -51,3 +51,4 @@ double calc_periapsis(double a, double e) {
 double calc_orbital_period(double a, double mu) {
 	return 2*(3.1416)*sqrt(a*a*a / mu);
 }
+

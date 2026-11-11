@@ -15,6 +15,8 @@ typedef struct {
     double apoapsis_altitude;
 
     double orbital_period;
+
+    char orbit_type[50];
 } OrbitalElements;
 
 int calculate_orbit(

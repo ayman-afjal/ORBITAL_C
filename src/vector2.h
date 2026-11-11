@@ -19,3 +19,4 @@ double dot(Vector2 a, Vector2 b);
 
 #endif
 
+

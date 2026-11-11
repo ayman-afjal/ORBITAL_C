@@ -3,8 +3,9 @@
 #include "vector2.h"
 
 typedef struct {
-	Vector2 position;
-	Vector2 velocity;
+	Vector2 position; // dx/dt, dy/dt 
+	Vector2 velocity; // dvx/dt, dvy/dt
 } Spacecraft;
 
 #endif
+
