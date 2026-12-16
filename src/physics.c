@@ -35,6 +35,16 @@ double calc_angular_momentum(Vector2 position, Vector2 velocity) {
 	return cross(position, velocity);
 }
 
+double calc_angular_velocity(Vector2 position, double mu) {
+    double r = magnitude(position);
+
+    return sqrt(mu / (r*r*r));
+}
+
+double calc_circular_velocity(Vector2 position, double mu) {
+    return sqrt(mu / magnitude(position));
+}
+
 double calc_eccentricity(double energy, double h, double mu) {
     // Eccentricity formula using energy and angular momentum
     return sqrt(1.0 + (2.0 * energy * h * h) / (mu * mu));

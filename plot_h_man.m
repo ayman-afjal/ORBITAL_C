@@ -1,139 +1,154 @@
 clear; clc; close all;
 
-% 1. Load simulation data
-traj  = readtable('trajectory.csv');
-burns = readtable('burns.csv');
-
-% 2. Extract and convert units
-x_km     = traj.X_Position / 1000;
-y_km     = traj.Y_Position / 1000;
-r_km     = hypot(x_km, y_km);
-R_earth  = 6371.0;
-alt_km   = r_km - R_earth;
-speed_ms = hypot(traj.X_Velocity, traj.Y_Velocity);
-time_hrs = traj.Time / 3600;
-
-% Split trajectory by mission phase
-idx0 = traj.Phase == 0; % Initial parking orbit
-idx1 = traj.Phase == 1; % Hohmann transfer ellipse
-idx2 = traj.Phase == 2; % Final circular orbit
-
-% Burn coordinates and timestamps
-bx = burns.X_Position / 1000;
-by = burns.Y_Position / 1000;
-bt = burns.Time / 3600;
-
-% High-contrast color palette
-c_earth  = [0.18, 0.45, 0.72];
-c_init   = [0.00, 0.45, 0.74]; % Deep Blue
-c_trans  = [0.85, 0.33, 0.10]; % Burnt Orange
-c_target = [0.10, 0.58, 0.30]; % Emerald Green
-c_burn1  = [0.95, 0.65, 0.05]; % Gold
-c_burn2  = [0.55, 0.15, 0.65]; % Purple
-
-% 3. Force clean light theme regardless of macOS Dark Mode
-fig = figure('Name', 'Hohmann Transfer Mission Dashboard', ...
-             'Color', 'w', ...
-             'Position', [80, 80, 1380, 760]);
-try
-    theme(fig, 'light'); % R2025a+ dark-mode override
-catch
+% =========================================================================
+% 0. FILE SAFETY & DATA LOADING
+% =========================================================================
+if ~isfile('trajectory.csv') || ~isfile('burns.csv')
+    error(['CSV files not found. Please ensure ''trajectory.csv'' and ' ...
+           '''burns.csv'' are in your current MATLAB working folder (pwd).']);
 end
 
-tlo = tiledlayout(fig, 2, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
-title(tlo, 'Orbital C — Hohmann Transfer Simulation (LEO to GEO)', ...
-      'FontSize', 16, 'FontWeight', 'bold', 'Color', 'k');
+% Load simulation data
+traj = readtable('trajectory.csv');
+burns = readtable('burns.csv');
+
+% Convert meters to kilometers
+km = 1e-3;
+R_earth = 6371.0;
+x_ship = traj.X_Position * km;
+y_ship = traj.Y_Position * km;
+x_stat = traj.Station_X * km;
+y_stat = traj.Station_Y * km;
+sep_km = traj.Separation * km;
+time_hr = traj.Time / 3600.0;
+
+% Separate trajectory by mission phase
+p0 = traj.Phase == 0;
+p1 = traj.Phase == 1;
+p2 = traj.Phase == 2;
 
 % =========================================================================
-% PANEL 1 (LEFT, SPANS BOTH ROWS): FULL 2D ORBITAL TRAJECTORY
+% 1. FIGURE & LAYOUT INITIALIZATION
 % =========================================================================
-ax1 = nexttile(tlo, [2, 1]);
+fig = figure('Name', 'Hohmann Rendezvous Simulation Animation', ...
+             'Color', 'w', ...
+             'Position', [100, 100, 1320, 560]);
+t = tiledlayout(1, 2, 'TileSpacing', 'loose', 'Padding', 'compact');
+
+% =========================================================================
+% TILE 1: 2D Orbital Trajectory
+% =========================================================================
+ax1 = nexttile;
 hold(ax1, 'on'); grid(ax1, 'on'); axis(ax1, 'equal');
-set(ax1, 'Color', 'w', 'XColor', 'k', 'YColor', 'k', ...
-         'FontSize', 11, 'GridAlpha', 0.25, 'Box', 'on');
+set(ax1, 'Color', [0.98 0.98 0.99], 'XColor', [0.15 0.15 0.15], ...
+         'YColor', [0.15 0.15 0.15], 'GridColor', [0.8 0.8 0.8], ...
+         'GridAlpha', 0.6, 'FontSize', 10);
 
-% Draw Earth
+% Plot Earth
 theta = linspace(0, 2*pi, 300);
-fill(ax1, R_earth * cos(theta), R_earth * sin(theta), c_earth, ...
-     'EdgeColor', [0.08, 0.25, 0.45], 'LineWidth', 1.2, ...
-     'DisplayName', 'Earth (R = 6,371 km)');
+fill(ax1, R_earth * cos(theta), R_earth * sin(theta), [0.22 0.52 0.85], ...
+    'EdgeColor', [0.1 0.3 0.6], 'LineWidth', 1.2, 'DisplayName', 'Earth');
 
-% Draw orbital phases
-plot(ax1, x_km(idx0), y_km(idx0), '-',  'Color', c_init,   'LineWidth', 2.2, ...
-     'DisplayName', 'Phase 0: Initial LEO (400 km)');
-plot(ax1, x_km(idx1), y_km(idx1), '--', 'Color', c_trans,  'LineWidth', 2.4, ...
-     'DisplayName', 'Phase 1: Transfer Ellipse');
-plot(ax1, x_km(idx2), y_km(idx2), '-',  'Color', c_target, 'LineWidth', 2.2, ...
-     'DisplayName', 'Phase 2: Target GEO (35,786 km)');
+% Plot faint background ghost trajectories for full mission context
+plot(ax1, x_stat, y_stat, '--', 'Color', [0.7 0.7 0.7], 'LineWidth', 1.0, 'HandleVisibility', 'off');
+plot(ax1, x_ship(p0), y_ship(p0), 'Color', [0.7 0.9 0.7], 'LineWidth', 1.0, 'HandleVisibility', 'off');
+plot(ax1, x_ship(p1), y_ship(p1), 'Color', [0.98 0.8 0.7], 'LineWidth', 1.0, 'HandleVisibility', 'off');
+plot(ax1, x_ship(p2), y_ship(p2), 'Color', [0.85 0.75 0.95], 'LineWidth', 1.0, 'HandleVisibility', 'off');
 
-% Draw Burn 1 & Burn 2 markers (full info in fixed legend)
-plot(ax1, bx(1), by(1), 'p', 'MarkerSize', 15, 'MarkerFaceColor', c_burn1, ...
-     'MarkerEdgeColor', 'k', 'LineWidth', 1.1, ...
-     'DisplayName', sprintf('Burn 1 (Perigee, t = %.2f hr): %+.1f m/s', bt(1), burns.Delta_V(1)));
+% Plot Burn & Station Markers (Static reference)
+b1_x = burns.X_Position(1) * km; b1_y = burns.Y_Position(1) * km;
+b2_x = burns.X_Position(2) * km; b2_y = burns.Y_Position(2) * km;
+s1_x = burns.Station_X(1) * km;  s1_y = burns.Station_Y(1) * km;
+plot(ax1, b1_x, b1_y, '^', 'MarkerSize', 8, 'MarkerFaceColor', [0.9 0.15 0.15], 'MarkerEdgeColor', 'k', 'DisplayName', 'Burn 1 (Departure)');
+plot(ax1, b2_x, b2_y, 's', 'MarkerSize', 8, 'MarkerFaceColor', [0.15 0.8 0.25], 'MarkerEdgeColor', 'k', 'DisplayName', 'Burn 2 (Rendezvous)');
+plot(ax1, s1_x, s1_y, 'o', 'MarkerSize', 7, 'MarkerFaceColor', [1.0 0.82 0.1], 'MarkerEdgeColor', 'k', 'DisplayName', 'Station @ Burn 1');
 
-plot(ax1, bx(2), by(2), '^', 'MarkerSize', 12, 'MarkerFaceColor', c_burn2, ...
-     'MarkerEdgeColor', 'k', 'LineWidth', 1.1, ...
-     'DisplayName', sprintf('Burn 2 (Apogee, t = %.2f hr): %+.1f m/s', bt(2), burns.Delta_V(2)));
+% Dynamic Handles for Live Animation
+h_trail     = plot(ax1, x_ship(1), y_ship(1), 'Color', [0.1 0.5 0.8], 'LineWidth', 2.0, 'DisplayName', 'Active Trajectory');
+h_ship_curr = plot(ax1, x_ship(1), y_ship(1), 'ro', 'MarkerSize', 7, 'MarkerFaceColor', 'r', 'DisplayName', 'Spacecraft');
+h_stat_curr = plot(ax1, x_stat(1), y_stat(1), 'ko', 'MarkerSize', 7, 'MarkerFaceColor', [1.0 0.82 0.1], 'DisplayName', 'Target Station');
 
-% Symmetrical axis padding
-max_lim = max(r_km) * 1.15;
+max_lim = max(hypot(x_stat, y_stat)) * 1.25;
 xlim(ax1, [-max_lim, max_lim]);
 ylim(ax1, [-max_lim, max_lim]);
+ax1.XAxis.Exponent = 0;
+ax1.YAxis.Exponent = 0;
 xlabel(ax1, 'X Position (km)', 'FontWeight', 'bold', 'Color', 'k');
 ylabel(ax1, 'Y Position (km)', 'FontWeight', 'bold', 'Color', 'k');
-title(ax1, 'Full Transfer Geometry', 'FontSize', 13, 'Color', 'k');
-
-% Fixed legend position below the 2D trajectory plot
-lgd = legend(ax1, 'Location', 'southoutside', 'NumColumns', 2, 'FontSize', 9.5);
-set(lgd, 'Color', 'w', 'TextColor', 'k', 'EdgeColor', [0.7 0.7 0.7]);
+title(ax1, '2D Orbital Rendezvous Animation', 'FontSize', 13, 'FontWeight', 'bold', 'Color', 'k');
+lgd1 = legend(ax1, 'Location', 'northwest', 'FontSize', 8.5);
+set(lgd1, 'Color', 'w', 'TextColor', 'k', 'EdgeColor', [0.75 0.75 0.75]);
 
 % =========================================================================
-% PANEL 2 (TOP RIGHT): ALTITUDE VS. MISSION TIME
+% TILE 2: Relative Separation Over Time
 % =========================================================================
-ax2 = nexttile(tlo);
+ax2 = nexttile;
 hold(ax2, 'on'); grid(ax2, 'on');
-set(ax2, 'Color', 'w', 'XColor', 'k', 'YColor', 'k', ...
-         'FontSize', 11, 'GridAlpha', 0.25, 'Box', 'on');
+set(ax2, 'Color', [0.98 0.98 0.99], 'XColor', [0.15 0.15 0.15], ...
+         'YColor', [0.15 0.15 0.15], 'GridColor', [0.8 0.8 0.8], ...
+         'GridAlpha', 0.6, 'FontSize', 10);
 
-plot(ax2, time_hrs(idx0), alt_km(idx0), '-',  'Color', c_init,   'LineWidth', 2.2);
-plot(ax2, time_hrs(idx1), alt_km(idx1), '--', 'Color', c_trans,  'LineWidth', 2.2);
-plot(ax2, time_hrs(idx2), alt_km(idx2), '-',  'Color', c_target, 'LineWidth', 2.2);
+% Ghost reference line for full distance profile
+plot(ax2, time_hr, sep_km, '-', 'Color', [0.8 0.8 0.8], 'LineWidth', 1.5, 'DisplayName', 'Full Profile');
 
-xline(ax2, bt(1), ':', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.3);
-xline(ax2, bt(2), ':', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.3);
+% Dynamic progress line and marker for separation
+h_sep_progress = plot(ax2, time_hr(1), sep_km(1), '-', 'Color', [0.12 0.35 0.85], 'LineWidth', 2.2, 'DisplayName', 'Elapsed Distance');
+h_sep_curr     = plot(ax2, time_hr(1), sep_km(1), 'ro', 'MarkerSize', 6, 'MarkerFaceColor', 'r', 'HandleVisibility', 'off');
 
-text(ax2, bt(1) + 0.35, max(alt_km)*0.15, 'Burn 1', 'FontSize', 9.5, 'FontWeight', 'bold', 'Color', 'k');
-text(ax2, bt(2) + 0.35, max(alt_km)*0.85, 'Burn 2', 'FontSize', 9.5, 'FontWeight', 'bold', 'Color', 'k');
+% Vertical burn lines
+t_b1 = burns.Time(1) / 3600.0;
+t_b2 = burns.Time(2) / 3600.0;
+xline(ax2, t_b1, '--', 'Burn 1', 'Color', [0.85 0.15 0.15], 'LineWidth', 1.3, ...
+      'LabelVerticalAlignment', 'top', 'LabelHorizontalAlignment', 'left', 'FontWeight', 'bold', 'HandleVisibility', 'off');
+xline(ax2, t_b2, '--', 'Burn 2', 'Color', [0.1 0.6 0.2], 'LineWidth', 1.3, ...
+      'LabelVerticalAlignment', 'top', 'LabelHorizontalAlignment', 'right', 'FontWeight', 'bold', 'HandleVisibility', 'off');
 
-xlim(ax2, [0, max(time_hrs)]);
-ylim(ax2, [0, max(alt_km) * 1.12]);
-ylabel(ax2, 'Altitude (km)', 'FontWeight', 'bold', 'Color', 'k');
-title(ax2, 'Orbital Altitude vs. Time', 'FontSize', 13, 'Color', 'k');
+ylim(ax2, [0, max(sep_km) * 1.1]);
+xlim(ax2, [min(time_hr), max(time_hr)]);
+ax2.YAxis.Exponent = 0;
+xlabel(ax2, 'Mission Elapsed Time (hours)', 'FontWeight', 'bold', 'Color', 'k');
+ylabel(ax2, 'Separation Distance (km)', 'FontWeight', 'bold', 'Color', 'k');
+title(ax2, 'Spacecraft to Station Separation Distance', 'FontSize', 13, 'FontWeight', 'bold', 'Color', 'k');
+lgd2 = legend(ax2, 'Location', 'northeast', 'FontSize', 9.5);
+set(lgd2, 'Color', 'w', 'TextColor', 'k', 'EdgeColor', [0.75 0.75 0.75]);
 
 % =========================================================================
-% PANEL 3 (BOTTOM RIGHT): ORBITAL SPEED VS. MISSION TIME
+% 2. ANIMATION EXECUTION LOOP
 % =========================================================================
-ax3 = nexttile(tlo);
-hold(ax3, 'on'); grid(ax3, 'on');
-set(ax3, 'Color', 'w', 'XColor', 'k', 'YColor', 'k', ...
-         'FontSize', 11, 'GridAlpha', 0.25, 'Box', 'on');
+num_points = length(time_hr);
+skip_rate = max(1, floor(num_points / 400)); % Samples down to ~400 frames for smooth playback
 
-plot(ax3, time_hrs(idx0), speed_ms(idx0), '-',  'Color', c_init,   'LineWidth', 2.2);
-plot(ax3, time_hrs(idx1), speed_ms(idx1), '--', 'Color', c_trans,  'LineWidth', 2.2);
-plot(ax3, time_hrs(idx2), speed_ms(idx2), '-',  'Color', c_target, 'LineWidth', 2.2);
+record_video = false; % Toggle true if you want to export an MP4 file
+if record_video
+    v = VideoWriter('hohmann_rendezvous_animation.mp4', 'MPEG-4');
+    v.FrameRate = 30;
+    open(v);
+end
 
-xline(ax3, bt(1), ':', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.3);
-xline(ax3, bt(2), ':', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.3);
+disp('Starting animation... Close the figure window at any time to exit.');
 
-text(ax3, bt(1) + 0.4, max(speed_ms)*0.92, sprintf('Perigee Spike (+%.0f m/s)', burns.Delta_V(1)), ...
-     'FontSize', 9.5, 'FontWeight', 'bold', 'Color', c_trans);
-text(ax3, bt(2) + 0.4, speed_ms(end)*1.18, sprintf('Circularization (+%.0f m/s)', burns.Delta_V(2)), ...
-     'FontSize', 9.5, 'FontWeight', 'bold', 'Color', c_target);
+for i = 1:skip_rate:num_points
+    if ~ishandle(fig)
+        break; % Safely break loop if user closed window
+    end
+    
+    % Update spatial trajectory data (Tile 1)
+    set(h_trail,     'XData', x_ship(1:i), 'YData', y_ship(1:i));
+    set(h_ship_curr, 'XData', x_ship(i),   'YData', y_ship(i));
+    set(h_stat_curr, 'XData', x_stat(i),   'YData', y_stat(i));
+    
+    % Update separation profile progress data (Tile 2)
+    set(h_sep_progress, 'XData', time_hr(1:i), 'YData', sep_km(1:i));
+    set(h_sep_curr,     'XData', time_hr(i),   'YData', sep_km(i));
+    
+    drawnow limitrate;
+    
+    if record_video
+        writeVideo(v, getframe(fig));
+    end
+end
 
-xlim(ax3, [0, max(time_hrs)]);
-ylim(ax3, [0, max(speed_ms) * 1.12]);
-xlabel(ax3, 'Mission Elapsed Time (hours)', 'FontWeight', 'bold', 'Color', 'k');
-ylabel(ax3, 'Orbital Speed (m/s)', 'FontWeight', 'bold', 'Color', 'k');
-title(ax3, 'Orbital Velocity Profile (Vis-Viva Effect)', 'FontSize', 13, 'Color', 'k');
-
-linkaxes([ax2, ax3], 'x');
+if record_video
+    close(v);
+    disp('Video saved successfully as hohmann_rendezvous_animation.mp4');
+end

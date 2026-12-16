@@ -26,4 +26,10 @@ int calculate_orbit(
 	OrbitalElements *orbit
 );
 
+double calculate_phase_angle(
+    double mu,
+    double r_target,
+    double transfer_time
+);
+
 #endif

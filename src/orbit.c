@@ -27,8 +27,8 @@ int calculate_orbit(
     //double radius = sqrt(ship.position.x * ship.position.x + ship.position.y * ship.position.y);
     double orbital_period = 2 * PI * sqrt(pow(a, 3) / mu);
 
-    double periapsis_altitude = earth_radius - pa;
-    double apoapsis_altitude = earth_radius - ap;
+    double periapsis_altitude = pa - earth_radius;
+    double apoapsis_altitude = ap - earth_radius;
 
     if (E >= 0.0) {
     	return 0;
@@ -66,3 +66,19 @@ int calculate_orbit(
     return 1;
 
 }
+
+double calculate_phase_angle(
+    double mu,
+    double r_target,
+    double transfer_time
+) {
+    if (mu <= 0.0 || r_target <= 0.0) {
+        return NAN;
+    }
+
+    double target_angular_velocity =
+        sqrt(mu / (r_target * r_target * r_target));
+
+    return M_PI - target_angular_velocity * transfer_time;
+}
+

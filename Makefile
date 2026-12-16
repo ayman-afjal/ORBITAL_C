@@ -14,8 +14,9 @@ ORBIT_TEST = $(BUILD_DIR)/test_orbit
 MANUOEVRE_TEST = $(BUILD_DIR)/test_manuoevre
 HOFFMAN_TEST = $(BUILD_DIR)/test_hoffman
 MAIN_EXEC = $(BUILD_DIR)/main
+TUI_EXEC = $(BUILD_DIR)/tui_sim
 
-.PHONY: all test main clean
+.PHONY: all test main tui clean
 
 all: test
 
@@ -37,15 +38,21 @@ $(ORBIT_TEST): $(TEST_DIR)/test_orbit.c $(SRC)/orbit.c $(SRC)/vector2.c $(SRC)/p
 $(MANUOEVRE_TEST): $(TEST_DIR)/test_manuoevre.c $(SRC)/manuoevre.c $(SRC)/vector2.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
 
-$(HOFFMAN_TEST): $(TEST_DIR)/test_hoffman.c $(SRC)/hoffman.c $(SRC)/manuoevre.c $(SRC)/vector2.c | $(BUILD_DIR)
+$(HOFFMAN_TEST): $(TEST_DIR)/test_hoffman.c $(SRC)/hoffman.c $(SRC)/manuoevre.c $(SRC)/orbit.c $(SRC)/physics.c $(SRC)/vector2.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
+	
+$(MAIN_EXEC): $(SRC)/main.c $(SRC)/vector2.c $(SRC)/physics.c $(SRC)/integrator.c $(SRC)/orbit.c $(SRC)/hoffman.c $(SRC)/manuoevre.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
 
-$(MAIN_EXEC): $(SRC)/main.c $(SRC)/vector2.c $(SRC)/physics.c $(SRC)/integrator.c $(SRC)/orbit.c $(SRC)/hoffman.c $(SRC)/manuoevre.c | $(BUILD_DIR)
+$(TUI_EXEC): $(SRC)/tui_sim.c $(SRC)/vector2.c $(SRC)/physics.c $(SRC)/integrator.c $(SRC)/orbit.c $(SRC)/hoffman.c $(SRC)/manuoevre.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDLIBS)
 
 main: $(MAIN_EXEC)
 	@echo "\n========== RUNNING ORBITAL SIMULATOR =========="
 	@./$(MAIN_EXEC)
+
+tui: $(TUI_EXEC)
+	@./$(TUI_EXEC)
 
 test: $(VECTOR_TEST) $(PHYSICS_TEST) $(INTEGRATOR_TEST) $(ORBIT_TEST) $(MANUOEVRE_TEST) $(HOFFMAN_TEST)
 	@echo "\n========== VECTOR TESTS =========="

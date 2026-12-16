@@ -9,7 +9,7 @@
 
 void compute_hohmann_burns(const Spacecraft *ship, double mu, double r_target, h_burns *burns) {
     double r_initial = magnitude(ship->position); 
-    double v_initial = magnitude(ship->velocity);
+    double v_initial = sqrt(mu / r_initial);
     double a = (r_initial + r_target) / 2.0;
 
     burns->a = a;

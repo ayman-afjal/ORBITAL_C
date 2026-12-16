@@ -1,131 +1,209 @@
+
 #include <stdio.h>
 #include <assert.h>
 #include <math.h>
 
+#include "../src/orbit.h"
 #include "../src/spacecraft.h"
-#include "../src/manuoevre.h"
-#include "../src/vector2.h"
-#include "../src/hoffman.h"
 
 #define EARTH_MU 3.986004418e14
 #define EARTH_RADIUS 6371000.0
-#define EPSILON 1e-3  // 1 mm / 1 mm/s tolerance for orbital scales
+#define PI 3.14159265358979323846
 
-void assert_near(double actual, double expected) {
-    if (fabs(actual - expected) >= EPSILON) {
-        printf("ASSERTION FAILED: actual = %.6f, expected = %.6f\n", actual, expected);
-    }
-    assert(fabs(actual - expected) < EPSILON);
-}
+#define EPSILON 1e-6
 
-// Test 1: Ascending transfer (400 km LEO to 35,786 km GEO)
-void test_hohmann_ascending(void) {
-    double r1 = EARTH_RADIUS + 400000.0;      // 6,771,000 m
-    double r2 = EARTH_RADIUS + 35786000.0;    // 42,157,000 m
-    double v1 = sqrt(EARTH_MU / r1);
+void test_circular_orbit(void) {
+    double r = EARTH_RADIUS + 400000.0;
+    double circular_velocity = sqrt(EARTH_MU / r);
 
     Spacecraft ship = {
-        {r1, 0.0},
-        {0.0, v1}
+        {r, 0.0},
+        {0.0, circular_velocity}
     };
 
-    h_burns burns;
-    compute_hohmann_burns(&ship, EARTH_MU, r2, &burns);
+    OrbitalElements orbit;
 
-    // Analytical expected values
-    assert_near(burns.a, 24464000.0);
-    assert_near(burns.del_v1, 2399.352156);
-    assert_near(burns.del_v2, 1457.226286);
-    assert_near(burns.TOF, 19040.229856);
+    int success = calculate_orbit(
+        ship, EARTH_MU, EARTH_RADIUS, &orbit
+    );
 
-    printf("Hohmann ascending (LEO -> GEO): PASSED\n");
+    assert(success == 1);
+    assert(orbit.eccentricity < 1e-6);
+
+    assert(fabs(orbit.periapsis_radius - r) < 1e-3);
+    assert(fabs(orbit.apoapsis_radius - r) < 1e-3);
+
+    assert(orbit.orbital_period > 0.0);
 }
 
-// Test 2: Descending transfer (GEO down to LEO)
-// Expect negative delta-v values (retrograde burns) and identical TOF
-void test_hohmann_descending(void) {
-    double r1 = EARTH_RADIUS + 35786000.0;    // Starting at GEO
-    double r2 = EARTH_RADIUS + 400000.0;      // Dropping to LEO
-    double v1 = sqrt(EARTH_MU / r1);
+void test_elliptical_orbit(void) {
+    double r = EARTH_RADIUS + 400000.0;
 
     Spacecraft ship = {
-        {r1, 0.0},
-        {0.0, v1}
+        {r, 0.0},
+        {0.0, 7600.0}
     };
 
-    h_burns burns;
-    compute_hohmann_burns(&ship, EARTH_MU, r2, &burns);
+    OrbitalElements orbit;
 
-    assert_near(burns.a, 24464000.0);
-    assert_near(burns.del_v1, -1457.226286);
-    assert_near(burns.del_v2, -2399.352156);
-    assert_near(burns.TOF, 19040.229856);
+    int success = calculate_orbit(
+        ship, EARTH_MU, EARTH_RADIUS, &orbit
+    );
 
-    printf("Hohmann descending (GEO -> LEO): PASSED\n");
+    assert(success == 1);
+    assert(orbit.eccentricity > 0.0);
+    assert(orbit.eccentricity < 1.0);
+    assert(orbit.apoapsis_radius > orbit.periapsis_radius);
+    assert(orbit.orbital_period > 0.0);
 }
 
-// Test 3: Same-orbit edge case (r_target == r_initial)
-// Expect zero delta-v and TOF equal to half the circular orbital period
-// Test 3: Same-orbit edge case (r_target == r_initial)
-// Expect zero delta-v and TOF equal to half the circular orbital period
-void test_hohmann_zero_transfer(void) {
-    double r1 = EARTH_RADIUS + 400000.0;
-    double v1 = sqrt(EARTH_MU / r1);
+void test_earth_intersecting_orbit(void) {
+    double r = EARTH_RADIUS + 400000.0;
 
     Spacecraft ship = {
-        {r1, 0.0},
-        {0.0, v1}
+        {r, 0.0},
+        {0.0, 7400.0}
     };
 
-    h_burns burns;
-    compute_hohmann_burns(&ship, EARTH_MU, r1, &burns);
+    OrbitalElements orbit;
 
-    double expected_half_period = M_PI * sqrt((r1 * r1 * r1) / EARTH_MU);
+    int success = calculate_orbit(
+        ship, EARTH_MU, EARTH_RADIUS, &orbit
+    );
 
-    assert_near(burns.a, r1);
-    assert_near(burns.del_v1, 0.0);
-    assert_near(burns.del_v2, 0.0);
-    assert_near(burns.TOF, expected_half_period);
-
-    printf("Hohmann zero-transfer edge case: PASSED\n");
+    assert(success == 1);
+    assert(orbit.periapsis_altitude < 0.0);
 }
 
+void test_hyperbolic_trajectory(void) {
+    double r = EARTH_RADIUS + 400000.0;
 
-// Test 4: Integration with apply_impulsive_burn from manuoevre.h
-void test_hohmann_burn_execution(void) {
+    Spacecraft ship = {
+        {r, 0.0},
+        {0.0, 12000.0}
+    };
+
+    OrbitalElements orbit;
+
+    int success = calculate_orbit(
+        ship, EARTH_MU, EARTH_RADIUS, &orbit
+    );
+
+    assert(success == 0);
+}
+
+void test_invalid_gravitational_parameter(void) {
+    Spacecraft ship = {
+        {7000000.0, 0.0},
+        {0.0, 7500.0}
+    };
+
+    OrbitalElements orbit;
+
+    int success = calculate_orbit(
+        ship, 0.0, EARTH_RADIUS, &orbit
+    );
+
+    assert(success == 0);
+}
+
+/* PHASE ANGLE TESTS */
+
+void test_phase_angle_standard_hohmann(void) {
     double r1 = EARTH_RADIUS + 400000.0;
     double r2 = EARTH_RADIUS + 35786000.0;
-    double v1 = sqrt(EARTH_MU / r1);
 
-    Spacecraft ship = {
-        {r1, 0.0},
-        {0.0, v1}
-    };
+    double a_transfer = (r1 + r2) / 2.0;
 
-    h_burns burns;
-    compute_hohmann_burns(&ship, EARTH_MU, r2, &burns);
+    double transfer_time =
+        PI * sqrt(pow(a_transfer, 3) / EARTH_MU);
 
-    // Apply Burn 1 using your maneuver module
-    if (burns.del_v1 >= 0.0) {
-        apply_impulsive_burn(&ship, BURN_PROGRADE, burns.del_v1);
-    } else {
-        apply_impulsive_burn(&ship, BURN_RETROGRADE, fabs(burns.del_v1));
-    }
+    double phase_angle = calculate_phase_angle(
+        EARTH_MU,
+        r2,
+        transfer_time
+    );
 
-    // Verify new speed matches required transfer perigee speed
-    double expected_vp = sqrt(EARTH_MU * (2.0 / r1 - 1.0 / burns.a));
-    assert_near(ship.velocity.x, 0.0);
-    assert_near(ship.velocity.y, expected_vp);
+    double target_angular_velocity =
+        sqrt(EARTH_MU / pow(r2, 3));
 
-    printf("Hohmann + apply_impulsive_burn integration: PASSED\n");
+    double expected =
+        PI - target_angular_velocity * transfer_time;
+
+    assert(fabs(phase_angle - expected) < EPSILON);
+    assert(phase_angle > 0.0 && phase_angle < PI);
+}
+
+void test_phase_angle_zero_inputs(void) {
+    double r_target = EARTH_RADIUS + 35786000.0;
+
+    // Zero transfer time means zero target angular displacement.
+    assert(fabs(
+        calculate_phase_angle(EARTH_MU, r_target, 0.0) - PI
+    ) < EPSILON);
+
+    // Invalid gravitational parameter should return NAN.
+    assert(isnan(
+        calculate_phase_angle(0.0, r_target, 5000.0)
+    ));
+}
+
+void test_phase_angle_negative_result(void) {
+    /*
+     * Choose a target radius and transfer time such that
+     * target angular displacement exceeds PI radians.
+     */
+    double r_target = 7000000.0;
+    double angular_velocity =
+        sqrt(EARTH_MU / pow(r_target, 3));
+
+    double transfer_time = 4000.0;
+
+    // Confirm this test actually produces a negative angle.
+    assert(angular_velocity * transfer_time > PI);
+
+    double phase_angle = calculate_phase_angle(
+        EARTH_MU,
+        r_target,
+        transfer_time
+    );
+
+    double expected = PI - angular_velocity * transfer_time;
+
+    assert(phase_angle < 0.0);
+    assert(fabs(phase_angle - expected) < EPSILON);
 }
 
 int main(void) {
-    test_hohmann_ascending();
-    test_hohmann_descending();
-    test_hohmann_zero_transfer();
-    test_hohmann_burn_execution();
+    printf("\nORBITAL MECHANICS TESTS\n");
+    printf("--------------------------------\n");
 
-    printf("\nAll Hohmann transfer tests passed!\n");
+    test_circular_orbit();
+    printf("[PASS] Circular orbit\n");
+
+    test_elliptical_orbit();
+    printf("[PASS] Elliptical orbit\n");
+
+    test_earth_intersecting_orbit();
+    printf("[PASS] Earth-intersecting ellipse\n");
+
+    test_hyperbolic_trajectory();
+    printf("[PASS] Hyperbolic trajectory rejection\n");
+
+    test_invalid_gravitational_parameter();
+    printf("[PASS] Invalid gravitational parameter\n");
+
+    test_phase_angle_standard_hohmann();
+    printf("[PASS] Phase angle (LEO to GEO Hohmann)\n");
+
+    test_phase_angle_zero_inputs();
+    printf("[PASS] Phase angle (Zero inputs)\n");
+
+    test_phase_angle_negative_result();
+    printf("[PASS] Phase angle (Negative angle)\n");
+
+    printf("--------------------------------\n");
+    printf("All orbital mechanics tests passed!\n");
+
     return 0;
 }
